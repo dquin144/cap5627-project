@@ -21,6 +21,12 @@
  * neutral opening question, the student's answer (the trigger turn), the check-in or a neutral
  * close, the student's reply, and a brief closing. Code decides every turn; it is not a chatbot.
  *
+ * v0.5.2-demo (demo branch) adds a multi-turn mode for the demo video: with "Answer turns" > 1,
+ * an answer that does not meet the gate gets a brief neutral reaction plus the next fixed
+ * follow-up question, and the gate is evaluated again on every answer (fresh AU4 window + verbal
+ * cue) until it is met or the turns run out. In typed/simulated input, separate the per-turn
+ * transcripts (and synthetic AU4 values) with "|".
+ *
  * The project checker loads this file as CommonJS: run(context) and stop(context) are exposed
  * through module.exports. Upload main.js, trigger.js, config.json, eval_config.json,
  * strategies.js, llmAdapter.js, verbalClassifier.js, checkinPipeline.js and conversation.js
@@ -44,6 +50,7 @@ const {
 } = require("./checkinPipeline.js");
 const {
   DEFAULT_OPENING_QUESTION,
+  DEFAULT_FOLLOW_UP_QUESTIONS,
   runConversation,
   toConversationLogRecord,
   conversationMetricsDetail
@@ -56,8 +63,22 @@ const convConfig = Object.assign({
   defaultReply: "",
   replyMaxWaitMs: 12000,
   typedReplyMs: 4000,
-  closingTemplates: {}
+  closingTemplates: {},
+  maxTurns: 1,
+  followUpQuestions: DEFAULT_FOLLOW_UP_QUESTIONS,
+  demoTranscripts: null,
+  demoAu4: null
 }, evalConfig.conversation || {});
+const startsMultiTurn = Number(convConfig.maxTurns) > 1;
+
+// Typed / simulated multi-turn input: one entry per answer turn, separated by "|". A turn past
+// the last entry reuses the last entry.
+function splitTurns(value) {
+  return String(value == null ? "" : value).split("|").map((p) => p.trim()).filter(Boolean);
+}
+function pickTurn(parts, index) {
+  return parts.length ? parts[Math.min(index, parts.length - 1)] : "";
+}
 
 // ---------------------------------------------------------------
 // Shared state. Declared at module level so stop() can release it.
@@ -282,15 +303,20 @@ module.exports.run = async function run(context) {
     ["platform_helper", "Platform createCheckInStrategy"]
   ], evalConfig.defaultGenerationMode);
 
-  const transcriptInput = el("input", { type: "text", value: evalConfig.canonicalTranscript || "", style: "width:100%; padding:4px; font:inherit; box-sizing:border-box;" });
-  const au4Input = el("input", { type: "number", min: 0, max: 100, step: 1, value: String(evalConfig.simulatedAu4 ?? 70), style: "width:90px; padding:4px; font:inherit;" });
+  const demoTranscripts = startsMultiTurn && Array.isArray(convConfig.demoTranscripts) && convConfig.demoTranscripts.length
+    ? convConfig.demoTranscripts.join(" | ") : null;
+  const demoAu4 = startsMultiTurn && Array.isArray(convConfig.demoAu4) && convConfig.demoAu4.length
+    ? convConfig.demoAu4.join(" | ") : null;
+  const transcriptInput = el("input", { type: "text", value: demoTranscripts || evalConfig.canonicalTranscript || "", style: "width:100%; padding:4px; font:inherit; box-sizing:border-box;" });
+  const au4Input = el("input", { type: "text", value: demoAu4 || String(evalConfig.simulatedAu4 ?? 70), style: "width:160px; padding:4px; font:inherit;" });
+  const turnsInput = el("input", { type: "number", min: 1, max: 10, step: 1, value: String(Math.max(1, Math.min(10, Number(convConfig.maxTurns) || 1))), style: "width:50px; padding:4px; font:inherit;" });
   const delayInput = el("input", { type: "number", min: 0, max: 15000, step: 250, value: String(evalConfig.minResponseLatencyMs ?? 0), style: "width:90px; padding:4px; font:inherit;" });
   const captionsBox = el("input", { type: "checkbox" });
   const conversationBox = el("input", { type: "checkbox", checked: convConfig.enabled !== false });
   const replyInput = el("input", { type: "text", value: convConfig.defaultReply || "", style: "width:100%; padding:4px; font:inherit; box-sizing:border-box;" });
 
-  const transcriptRow = field("Transcript (typed / fixed stimulus — used instead of speech-to-text)", transcriptInput);
-  const au4Row = field("Synthetic AU4 value (0-100, SIMULATED, not a measurement)", au4Input);
+  const transcriptRow = field("Transcript (typed / fixed stimulus — used instead of speech-to-text; multi-turn: one per answer, separated by |)", transcriptInput);
+  const au4Row = field("Synthetic AU4 value (0-100, SIMULATED, not a measurement; multi-turn: one per answer, separated by |)", au4Input);
   const replyRow = field("Student reply to the check-in (typed / fixed; empty = no reply)", replyInput);
 
   const btnStyle = "margin:4px 6px 0 0; padding:6px 10px; font:inherit; cursor:pointer;";
@@ -326,6 +352,7 @@ module.exports.run = async function run(context) {
     au4Row,
     el("div", { style: "display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin:4px 0;" },
       el("label", { style: "font-size:12px;" }, conversationBox, " Conversation (opening question + reply + closing)"),
+      el("label", { style: "font-size:12px;" }, "Answer turns (multi-turn demo) ", turnsInput),
       el("label", { style: "font-size:12px;" }, "Min. response delay (ms) ", delayInput),
       el("label", { style: "font-size:12px;" }, captionsBox, " Captions")),
     el("div", {}, startButton, approveButton, recordingButton, exportButton),
@@ -403,7 +430,7 @@ module.exports.run = async function run(context) {
   }
 
   function setControlsEnabled(enabled) {
-    [startButton, recRunButton, testLlmButton, captureAuButton, strategySel, inputSel, verbalSel, wordingSel, conversationBox]
+    [startButton, recRunButton, testLlmButton, captureAuButton, strategySel, inputSel, verbalSel, wordingSel, conversationBox, turnsInput]
       .forEach((c) => { c.disabled = !enabled; });
     approveButton.disabled = !enabled || !canApprove();
   }
@@ -640,8 +667,8 @@ module.exports.run = async function run(context) {
     };
   }
 
-  async function captureTypedText() {
-    const transcript = transcriptInput.value.trim();
+  async function captureTypedText(index = 0) {
+    const transcript = pickTurn(splitTurns(transcriptInput.value), index);
     if (!transcript) throw new Error("Type the transcript first (LIVE FACE + TYPED TEXT mode).");
     const ms = Math.max(1000, Number(evalConfig.typedCaptureMs) || 5000);
     resetPeak();
@@ -662,9 +689,9 @@ module.exports.run = async function run(context) {
     };
   }
 
-  async function captureSimulated() {
-    const transcript = transcriptInput.value.trim();
-    const au4 = Number(au4Input.value);
+  async function captureSimulated(index = 0) {
+    const transcript = pickTurn(splitTurns(transcriptInput.value), index);
+    const au4 = Number(pickTurn(splitTurns(au4Input.value), index));
     if (!transcript) throw new Error("Enter the fixed transcript first (SIMULATED mode).");
     if (!Number.isFinite(au4) || au4 < 0 || au4 > 100) throw new Error("Synthetic AU4 must be a number from 0 to 100.");
     const ms = Math.max(0, Number(evalConfig.simulatedStimulusMs) || 0);
@@ -758,6 +785,15 @@ module.exports.run = async function run(context) {
     if (convo) {
       const rc = convo.replyClassification;
       const c = convo.closing;
+      if (convo.scenarios && convo.scenarios.length > 1) {
+        lines.push("", "PER-TURN GATE (max answer turns: " + convo.maxTurns + "; the report above is the deciding turn " + convo.decidingTurn + ")",
+          ...convo.scenarios.map((sc) => "  Turn " + sc.answerTurn + ": AU4 peak " +
+            (sc.au4Peak == null ? "none" : sc.au4Peak.toFixed(1)) + " (facial " + yesNo(sc.facialCue) + "), verbal " +
+            yesNo(sc.verbalCue) + (sc.verbal && sc.verbal.llmType ? " [" + sc.verbal.llmType + "]" : "") +
+            " -> " + (sc.shouldTrigger ? "CHECK IN" : "no check-in")));
+        (convo.followUps || []).forEach((f) => lines.push("  Follow-up after turn " + f.afterTurn + ": reaction source " + f.source +
+          (f.fallbackReason ? " (fallback: " + f.fallbackReason + ")" : "")));
+      }
       lines.push("", "CONVERSATION (branch: " + convo.branch + ")",
         ...convo.turns.map((t) => (t.speaker === "agent" ? "  Agent" : "  Student") + " [" + t.kind + "]: " +
           (t.text ? "\"" + t.text + "\"" : "(no reply)")));
@@ -795,11 +831,12 @@ module.exports.run = async function run(context) {
       if (inputMode !== "simulated" && !(await ensureSensors())) return;
       if (stopped) return;
 
-      // Turn 1: the student's answer (after the opening question in conversation mode).
+      // An answer turn (turn 1, or a later turn in multi-turn mode). turn1 holds the latest
+      // answer, which is always the deciding one (the turn that triggered, or the last).
       let turn1 = null;
-      const captureTurn1 = async () => {
-        const captured = inputMode === "simulated" ? await captureSimulated()
-          : inputMode === "live" ? await captureLive() : await captureTypedText();
+      const captureTurn1 = async (index = 0) => {
+        const captured = inputMode === "simulated" ? await captureSimulated(index)
+          : inputMode === "live" ? await captureLive() : await captureTypedText(index);
         if (inputMode === "live" && captured.input.transcript) showCaption("Student: " + captured.input.transcript);
         turn1 = captured;
         return captured;
@@ -816,20 +853,27 @@ module.exports.run = async function run(context) {
         maxGenerationAttempts: Number(evalConfig.maxGenerationAttempts) || 2,
         minResponseLatencyMs: Number(delayInput.value) || 0,
         openingQuestion: convConfig.openingQuestion,
-        closingTemplates: convConfig.closingTemplates || {}
+        closingTemplates: convConfig.closingTemplates || {},
+        maxTurns: Math.max(1, Math.min(10, Math.floor(Number(turnsInput.value) || 1))),
+        followUpQuestions: convConfig.followUpQuestions,
+        followUpAckTemplates: convConfig.followUpAckTemplates
       };
       const deps = {
         generate: llm ? llm.generate : null,
         wait,
         now: () => Date.now(),
         isStopped: () => stopped,
-        captureTurn: (turn) => (turn === 1 ? captureTurn1() : captureReply(inputMode)),
+        captureTurn: (n, info) => {
+          const kind = info && info.kind ? info.kind : (n === 1 ? "answer" : "reply");
+          return kind === "answer" ? captureTurn1(info && info.answerIndex ? info.answerIndex : 0) : captureReply(inputMode);
+        },
         onStage: (stage) => setStatus({
           opening: "Agent is asking the opening question.",
           classifying: "Checking the sentence...",
           generating: "Preparing the check-in...",
           speaking: "Agent is speaking.",
           classifying_reply: "Checking the reply...",
+          follow_up: "Agent is responding and asking the next question.",
           closing: "Agent is closing the conversation."
         }[stage] || stage),
         platformStrategyUtterance: hasPlatformStrategy
@@ -875,7 +919,10 @@ module.exports.run = async function run(context) {
       sessionLog.push(convo
         ? toConversationLogRecord(convo, { keepLiveTranscript: keepLive })
         : toLogRecord(record, { keepLiveTranscript: keepLive }));
-      metrics.record("trigger_decision_v05", record.shouldTrigger ? "check_in" : "no_check_in", metricsDetail(record));
+      // One decision per answer turn (multi-turn mode has several; the last is the deciding one).
+      const decisions = convo && convo.scenarios && convo.scenarios.length ? convo.scenarios : [record];
+      decisions.forEach((d) => metrics.record("trigger_decision_v05", d.shouldTrigger ? "check_in" : "no_check_in",
+        metricsDetail(d) + (convo ? ";answer_turn=" + (d.answerTurn || 1) : "")));
       if (record.shouldTrigger) {
         metrics.record("check_in_v05", record.strategyId, "generation_source=" + (record.generation?.source || "none") + ";spoken=" + record.spoken);
       }

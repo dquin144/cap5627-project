@@ -17,7 +17,20 @@
     "defaultReply": "Yeah, I have three exams next week and I feel really behind.",
     "replyMaxWaitMs": 12000,
     "typedReplyMs": 4000,
-    "closingTemplates": {}
+    "closingTemplates": {},
+    "maxTurns": 5,
+    "followUpQuestions": [
+      "What classes are you taking this semester?",
+      "How is the rest of your week looking?",
+      "What have you been doing outside of classes lately?",
+      "Anything else on your mind today?"
+    ],
+    "demoTranscripts": [
+      "Pretty good! I went hiking with some friends this weekend.",
+      "I'm taking machine learning and affective computing this semester.",
+      "Honestly, I'm really stressed about my exams. I have three next week and I feel behind."
+    ],
+    "demoAu4": [15, 20, 70]
   },
   "templates": {},
   "approvedUtterances": {}

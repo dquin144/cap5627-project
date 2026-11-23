@@ -3,7 +3,7 @@
 // recognition, TTS and the real LLM are NOT exercised here; see the on-platform smoke test.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { installDom, uninstallDom, mockContext, scriptedLlm } = require("./helpers/fakes.js");
+const { installDom, uninstallDom, mockContext, scriptedLlm, saidIn } = require("./helpers/fakes.js");
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -17,7 +17,9 @@ console.log = (...args) => {
 const lastReport = () => consoleReports[consoleReports.length - 1] || "";
 
 // conversation: false runs the one-shot v0.5 flow (no opening question / reply / closing).
-async function boot({ generate, speakMs, conversation = false } = {}) {
+const evalConfig = require("../eval_config.json");
+
+async function boot({ generate, speakMs, conversation = false, multiTurn = false } = {}) {
   installDom();
   delete require.cache[require.resolve("../main.js")];
   const main = require("../main.js");
@@ -31,7 +33,18 @@ async function boot({ generate, speakMs, conversation = false } = {}) {
   const conversationLabel = panel.findAll("label").find((l) => l.children.some((c) => typeof c === "string" && c.includes("Conversation (")));
   const conversationBox = conversationLabel.children[0];
   conversationBox.checked = conversation;
-  return { main, ctx, running, panel, button, strategySel, inputSel, verbalSel, wordingSel, conversationBox };
+  // eval_config.json on the demo branch starts in multi-turn mode with a "|"-separated script.
+  // The original tests run the single-turn flow on the canonical stimulus unless multiTurn is set.
+  const turnsLabel = panel.findAll("label").find((l) => l.children.some((c) => typeof c === "string" && c.includes("Answer turns")));
+  const turnsInput = turnsLabel.children.find((c) => typeof c !== "string");
+  // Panel order: transcript, reply, synthetic AU4.
+  const [transcriptInput, , au4Input] = panel.findAll("input").filter((i) => i.type === "text");
+  if (!multiTurn) {
+    turnsInput.value = "1";
+    transcriptInput.value = evalConfig.canonicalTranscript;
+    au4Input.value = String(evalConfig.simulatedAu4);
+  }
+  return { main, ctx, running, panel, button, strategySel, inputSel, verbalSel, wordingSel, conversationBox, turnsInput, transcriptInput, au4Input };
 }
 
 async function setSelect(sel, value) {
@@ -217,6 +230,40 @@ test("conversation mode: no trigger -> opener + neutral close only", async () =>
     assert.equal(b.ctx.spoken[0], "How have things been going lately?");
     assert.doesNotMatch(b.ctx.spoken[1], /\?/);
     assert.equal(b.ctx.metricsLog.find((m) => m[0] === "conversation_v05")[1], "no_check_in");
+  } finally {
+    await shutdown(b);
+  }
+});
+
+test("multi-turn demo (simulated, config script): follow-ups until the concerned turn, one decision metric per turn", async () => {
+  const generate = async (prompt) => {
+    if (/label how a student replied/.test(prompt)) return '{"label":"elaborate"}';
+    if (/Decide whether the student is expressing/.test(prompt)) return /stressed/.test(saidIn(prompt)) ? '{"type":"concern"}' : '{"type":"none"}';
+    if (/short reaction from a virtual study companion/.test(prompt)) return "Nice, that sounds like a good time.";
+    if (/Briefly acknowledge what the student just shared/.test(prompt)) return "Thanks for telling me about your exams. I hope next week goes smoothly for you.";
+    return "It sounds like your exams are stressing you out. What worries you most about them?";
+  };
+  const b = await boot({ generate, conversation: true, multiTurn: true });
+  try {
+    assert.equal(b.turnsInput.value, String(evalConfig.conversation.maxTurns));
+    assert.equal(b.transcriptInput.value, evalConfig.conversation.demoTranscripts.join(" | "));
+    await setSelect(b.inputSel, "simulated");
+    await b.button("Start scenario").dispatch("click");
+    const q = evalConfig.conversation.followUpQuestions;
+    assert.deepEqual(b.ctx.spoken, [
+      "How have things been going lately?",
+      "Nice, that sounds like a good time. " + q[0],
+      "Nice, that sounds like a good time. " + q[1],
+      "It sounds like your exams are stressing you out. What worries you most about them?",
+      "Thanks for telling me about your exams. I hope next week goes smoothly for you."
+    ]);
+    const decisions = b.ctx.metricsLog.filter((m) => m[0] === "trigger_decision_v05");
+    assert.deepEqual(decisions.map((d) => d[1]), ["no_check_in", "no_check_in", "check_in"]);
+    assert.match(decisions[2][2], /peak_au4=70;.*answer_turn=3/);
+    const report = lastReport();
+    assert.match(report, /PER-TURN GATE/);
+    assert.match(report, /Turn 1: AU4 peak 15\.0 \(facial false\), verbal false/);
+    assert.match(report, /Turn 3: AU4 peak 70\.0 \(facial true\), verbal true \[concern\] -> CHECK IN/);
   } finally {
     await shutdown(b);
   }

@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const c = require("../conversation.js");
 const { SAFETY_LINE } = require("../checkinPipeline.js");
 const { feelingWordsIn } = require("../strategies.js");
+const { saidIn } = require("./helpers/fakes.js");
 
 const STIMULUS = "I'm really stressed about my exams.";
 const CHECK_IN = "It sounds like your exams are stressing you out. What worries you most about them?";
@@ -19,6 +20,7 @@ function routedLlm(answers = {}) {
     else if (/Response strategy/.test(prompt)) kind = "check_in";
     else if (/Respond naturally and briefly/.test(prompt)) kind = "neutral_close";
     else if (/Briefly acknowledge what the student just shared/.test(prompt)) kind = "elaborate_close";
+    else if (/short reaction from a virtual study companion/.test(prompt)) kind = "follow_up_ack";
     kinds.push(kind);
     const a = answers[kind];
     if (typeof a === "function") return a(prompt);
@@ -232,4 +234,139 @@ test("keyword reply rules", () => {
     "hmm": "unclear"
   };
   for (const [text, label] of Object.entries(cases)) assert.equal(c.classifyReplyKeywords(text), label, text);
+});
+
+// ---------------------------------------------------------------
+// Multi-turn demo mode (maxTurns > 1).
+// ---------------------------------------------------------------
+
+const NEUTRAL_1 = "Pretty good! I went hiking with some friends this weekend.";
+const NEUTRAL_2 = "I'm taking machine learning and affective computing this semester.";
+const CONCERN = "Honestly, I'm really stressed about my exams. I have three next week and I feel behind.";
+
+// Scripted answer turns: [{ transcript, au4 }]; the reply comes after the last needed answer.
+function makeMultiDeps({ generate, answers, reply = "Yeah, mostly the machine learning one." }) {
+  const spoken = [];
+  const captures = [];
+  let t = 0;
+  return {
+    generate,
+    spoken,
+    captures,
+    speak: async (text) => { spoken.push(text); },
+    wait: async (ms) => { t += ms; },
+    now: () => t,
+    isStopped: () => false,
+    captureTurn: async (n, info) => {
+      captures.push([n, info.kind, info.answerIndex]);
+      if (info.kind === "reply") return { input: { transcript: reply, transcriptSource: "fixture" } };
+      const a = answers[Math.min(info.answerIndex, answers.length - 1)];
+      return {
+        input: { aus: { "4": a.au4 }, transcript: a.transcript, inputMode: "simulated" },
+        capture: { windowMs: 3000, endReason: "simulated", samples: 0 }
+      };
+    }
+  };
+}
+
+// Verbal label follows the sentence, so neutral answers get "none" and the concern gets "concern".
+function multiLlm(extra = {}) {
+  return routedLlm(Object.assign({
+    verbal: (prompt) => (/stressed/.test(saidIn(prompt)) ? '{"type":"concern"}' : '{"type":"none"}'),
+    follow_up_ack: "Hiking sounds like a fun way to spend the weekend."
+  }, extra));
+}
+
+test("multi-turn: two neutral answers get follow-ups, the gate is re-checked each turn and fires on the concerned one", async () => {
+  const gen = multiLlm();
+  const deps = makeMultiDeps({ generate: gen, answers: [
+    { transcript: NEUTRAL_1, au4: 15 }, { transcript: NEUTRAL_2, au4: 20 }, { transcript: CONCERN, au4: 70 }
+  ] });
+  const rec = await c.runConversation(opts({ maxTurns: 5 }), deps);
+  assert.equal(rec.branch, "check_in");
+  assert.equal(rec.decidingTurn, 3);
+  assert.deepEqual(rec.scenarios.map((s) => s.shouldTrigger), [false, false, true]);
+  assert.deepEqual(rec.scenarios.map((s) => s.answerTurn), [1, 2, 3]);
+  assert.equal(rec.scenario.transcript, CONCERN, "the check-in is based on the deciding turn");
+  assert.deepEqual(rec.turns.map((t) => t.speaker + ":" + t.kind), [
+    "agent:opening", "student:answer", "agent:follow_up", "student:answer", "agent:follow_up",
+    "student:answer", "agent:check_in", "student:reply", "agent:closing"
+  ]);
+  assert.equal(deps.spoken.length, 5);
+  assert.ok(deps.spoken[1].endsWith(c.DEFAULT_FOLLOW_UP_QUESTIONS[0]));
+  assert.ok(deps.spoken[2].endsWith(c.DEFAULT_FOLLOW_UP_QUESTIONS[1]));
+  assert.equal(deps.spoken[3], CHECK_IN);
+  assert.deepEqual(deps.captures, [[1, "answer", 0], [2, "answer", 1], [3, "answer", 2], [4, "reply", undefined]]);
+  assert.equal(rec.followUps.length, 2);
+  assert.ok(rec.followUps.every((f) => f.source === "llm"));
+  assert.match(c.conversationMetricsDetail(rec), /max_turns=5;answer_turns=3;deciding_turn=3;follow_ups=2/);
+});
+
+test("multi-turn: a verbal concern with a relaxed face does not trigger; the conversation continues", async () => {
+  const deps = makeMultiDeps({ generate: multiLlm(), answers: [{ transcript: CONCERN, au4: 10 }, { transcript: CONCERN, au4: 70 }] });
+  const rec = await c.runConversation(opts({ maxTurns: 3 }), deps);
+  assert.deepEqual(rec.scenarios.map((s) => [s.facialCue, s.verbalCue, s.shouldTrigger]), [[false, true, false], [true, true, true]]);
+  assert.equal(rec.branch, "check_in");
+});
+
+test("multi-turn: never triggering ends with the neutral close after maxTurns answers", async () => {
+  const deps = makeMultiDeps({ generate: multiLlm(), answers: [{ transcript: NEUTRAL_1, au4: 15 }] });
+  const rec = await c.runConversation(opts({ maxTurns: 3 }), deps);
+  assert.equal(rec.branch, "no_check_in");
+  assert.equal(rec.scenarios.length, 3);
+  assert.equal(rec.closing.kind, "neutral_close");
+  assert.equal(deps.spoken.length, 1 + 2 + 1, "opening + 2 follow-ups + close");
+  assert.ok(!deps.captures.some((cap) => cap[1] === "reply"));
+});
+
+test("multi-turn: nothing heard -> 'didn't catch that' and the same question again", async () => {
+  const deps = makeMultiDeps({ generate: multiLlm(), answers: [{ transcript: "", au4: 0 }, { transcript: CONCERN, au4: 70 }] });
+  const rec = await c.runConversation(opts({ maxTurns: 3 }), deps);
+  assert.equal(deps.spoken[1], c.NO_SPEECH_RETRY + " How have things been going lately?");
+  assert.equal(rec.followUps[0].kind, "no_speech_retry");
+  assert.equal(rec.scenarios[1].question, "How have things been going lately?");
+  assert.equal(rec.branch, "check_in");
+});
+
+test("multi-turn: a reaction that asks a question or names a feeling falls back to a fixed line", async () => {
+  const gen = multiLlm({ follow_up_ack: "That sounds stressful, are you okay?" });
+  const deps = makeMultiDeps({ generate: gen, answers: [{ transcript: NEUTRAL_1, au4: 15 }, { transcript: CONCERN, au4: 70 }] });
+  const rec = await c.runConversation(opts({ maxTurns: 3 }), deps);
+  const f = rec.followUps[0];
+  assert.equal(f.source, "template_fallback");
+  assert.equal(f.fallbackReason, "ack_validation_failed");
+  assert.equal(f.text, c.FOLLOW_UP_ACK_TEMPLATES[0]);
+  assert.ok(!/\?/.test(f.text));
+});
+
+test("multi-turn: template wording uses rotating fixed reactions and makes no reaction LLM call", async () => {
+  const gen = multiLlm();
+  const deps = makeMultiDeps({ generate: gen, answers: [
+    { transcript: NEUTRAL_1, au4: 15 }, { transcript: NEUTRAL_2, au4: 15 }, { transcript: CONCERN, au4: 70 }
+  ] });
+  const rec = await c.runConversation(opts({ maxTurns: 4, generationMode: "template" }), deps);
+  assert.deepEqual(rec.followUps.map((f) => f.text), c.FOLLOW_UP_ACK_TEMPLATES.slice(0, 2));
+  assert.ok(!gen.kinds.includes("follow_up_ack"), "no reaction prompt sent");
+});
+
+test("multi-turn: crisis wording on a later turn ends with the safety line", async () => {
+  const deps = makeMultiDeps({ generate: multiLlm(), answers: [{ transcript: NEUTRAL_1, au4: 15 }, { transcript: "I just want to die.", au4: 10 }] });
+  const rec = await c.runConversation(opts({ maxTurns: 4 }), deps);
+  assert.equal(rec.branch, "safety");
+  assert.equal(deps.spoken[deps.spoken.length - 1], SAFETY_LINE);
+});
+
+test("multi-turn: logs hide live speech in every turn's decision record", async () => {
+  const deps = makeMultiDeps({ generate: multiLlm(), answers: [{ transcript: NEUTRAL_1, au4: 15 }, { transcript: CONCERN, au4: 70 }] });
+  const orig = deps.captureTurn;
+  deps.captureTurn = async (n, info) => {
+    const r = await orig(n, info);
+    r.input.transcriptSource = "stt";
+    if (info.kind === "answer") r.input.inputMode = "live";
+    return r;
+  };
+  const rec = await c.runConversation(opts({ maxTurns: 3 }), deps);
+  const log = c.toConversationLogRecord(rec);
+  assert.ok(log.scenarios.every((s) => s.transcript === "[omitted: live speech]"));
+  assert.ok(!/hiking|exam/i.test(JSON.stringify(log.turns.filter((t) => t.speaker === "student"))));
 });

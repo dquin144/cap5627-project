@@ -11,6 +11,20 @@ When a participant's face shows a brow-lowering movement (AU4) **and** they voic
 >   - (v0.5.1) a short conversation around the check-in: a fixed opening question, the student's reply, and a brief closing (`conversation.js`).
 >
 >   `trigger.js` and `config.json` are unchanged and guarded by a test; v0.5 has its own `main.js` and `eval_config.json`. Read `USER_EVAL_IMPLEMENTATION.md` (deployment, policies, smoke test) and `VIGNETTE_RECORDING_PLAN.md` (recording procedure). Run tests with `npm test`. v0.5 output is **not** baseline data.
+>
+> - **v0.5.2-demo: multi-turn demo build** (branch `feature/demo-multi-turn`), for a continuous, roughly one-minute demo video. It is a demo of the gate, not an evaluation condition. See [Multi-turn demo](#multi-turn-demo-v052-demo) below.
+
+## Multi-turn demo (v0.5.2-demo)
+
+With **Conversation** checked and **Answer turns** set above 1 (default 5 from `eval_config.json` → `conversation.maxTurns`), the agent keeps talking until the gate fires:
+
+1. Agent: the fixed opening question.
+2. Student answers. The **unchanged AND gate** (AU4 peak ≥ 45 over this answer **and** a verbal cue) is evaluated on every answer, with a fresh AU4 window each time.
+3. Gate not met: the agent gives a short neutral reaction (LLM-worded and validated, so it never asks a question or names a feeling; a fixed fallback line otherwise) plus the next fixed question from `conversation.followUpQuestions`. Back to step 2.
+4. Gate met: the check-in in the selected strategy, the student's reply, and a closing (same as v0.5.1). End.
+5. No trigger after `maxTurns` answers (or the questions run out): neutral close. If nothing was heard, the agent says it didn't catch that and repeats the question. Crisis wording on any turn gives the safety line.
+
+Example one-take script (LIVE): answer the first one or two questions normally with a relaxed face ("Pretty good, I went hiking this weekend", "I'm taking machine learning and affective computing"), then answer the next one with a frown and a concern ("Honestly, I'm really stressed about my exams, I have three next week and I feel behind"). Then reply to the check-in. In TYPED/SIMULATED input, the transcript (and synthetic AU4) fields take one entry per answer, separated by `|`. They are pre-filled from `conversation.demoTranscripts` / `demoAu4`. The browser console report lists every turn's AU4 peak, verbal cue and decision (`PER-TURN GATE`). Set Answer turns to 1 for the original single-turn v0.5.1 flow.
 
 ## Research rationale
 
