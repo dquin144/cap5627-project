@@ -39,7 +39,7 @@ When it triggers, the agent responds with one of **four check-in strategies** (t
 - An account on **eEVA Project Studio** at sage.cs.fiu.edu, with permission to create a project and upload files.
 
 **Browser**
-- A desktop **Google Chrome** or **Microsoft Edge** (current version). These are the browsers the project was run in; speech-to-text (eEVA's `AudioToText`) was not tested in Firefox or Safari.
+- A desktop **Google Chrome** (current version), which is what the project was run in.
 - The browser must be allowed to use the **camera and microphone** for sage.cs.fiu.edu.
 
 **Hardware**
@@ -299,7 +299,7 @@ They check the logic, not the real camera, speech recognition or LLM quality, wh
 |---|---|
 | Panel does not appear | Check that all nine files are in `src/` side by side, and that `project.json` points to `src/main.js`. Look for errors in the browser console. |
 | "Microphone unavailable" | Allow the microphone for the site (lock icon in the address bar), or switch Input to **LIVE FACE + TYPED TEXT**. |
-| Transcript is empty or wrong | Speak after the agent finishes, close to the mic. Use Chrome or Edge. Or use **LIVE FACE + TYPED TEXT**. |
+| Transcript is empty or wrong | Speak after the agent finishes, close to the mic. Use Chrome. Or use **LIVE FACE + TYPED TEXT**. |
 | `Facial cue: false` when frowning | Check that the camera works with **Capture AU (diagnostic)** while frowning: AU4 should reach 45 or more (marked `*`). Improve the lighting and keep your eyebrows visible. |
 | A follow-up answer triggered a check-in unexpectedly | Talking can raise AU4. Keep a relaxed face on neutral answers; the console's PER-TURN GATE section shows each answer's AU4 peak. |
 | `LLM helper: not found` / `keywords_fallback` / `template_fallback` | The eEVA LLM helper is not enabled for the project. The module still works with the labelled fallbacks; ask the eEVA administrators how to enable `helpers.llm.generate` for the project. |
