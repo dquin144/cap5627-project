@@ -1,6 +1,6 @@
 # v0.5 Evaluation Build — Implementation, Deployment and Smoke Test
 
-**Branch:** `feature/user-eval-llm-v0.5` · **Version string:** `v0.5` · **Frozen baseline:** `v0.4` (local tag `v0.4-baseline-frozen` → commit `989907e`; branches `baseline-v0.4`, `baseline-v0.4-with-outputs`).
+**Branch:** `main` (final system; this build started on `feature/user-eval-llm-v0.5`) · **Version string:** `v0.5.2-demo` · **Frozen baseline:** `v0.4` (commit `989907e`; branches `baseline-v0.4`, `baseline-v0.4-with-outputs`).
 
 v0.5 exists to record the four strategy vignettes for the user evaluation. It is a **separate build**: its output must not be pooled with, or compared as equivalent to, the v0.4 baseline trials.
 
@@ -116,7 +116,7 @@ Crisis wording in either student turn -> the fixed safety line.                 
 
 Create a **new** eEVA project for v0.5. Do not overwrite the v0.4 project you used for counted trials.
 
-1. `git checkout feature/user-eval-llm-v0.5`, then `npm test` (Node 20+, no install step, no dependencies).
+1. `git checkout main` (the final system, v0.5.2-demo), then `npm test` (Node 20+, no install step, no dependencies).
 2. In Project Studio create the project. Upload into `src/` these **nine** files, all side by side (the `require("./...")` paths assume one folder):
    `main.js`, `trigger.js`, `config.json`, `eval_config.json`, `strategies.js`, `llmAdapter.js`, `verbalClassifier.js`, `checkinPipeline.js`, `conversation.js`.
    Do **not** upload `tests/`, `package.json` or the `.md` files.
@@ -132,7 +132,7 @@ None of these have been verified on eEVA yet. They are mocked in `tests/`.
 
 | # | Check | Pass when | Where to look |
 |---|---|---|---|
-| 1 | Project loads (CommonJS checker accepts the 9 files) | The panel appears, titled "Empathic Check-In v0.5.1" | Screen |
+| 1 | Project loads (CommonJS checker accepts the 9 files) | The panel appears, titled "Empathic Check-In v0.5.2-demo" | Screen |
 | 2 | Platform pieces | Diagnostics shows "All required platform pieces found" | Panel > Diagnostics; console |
 | 3 | LLM helper exists | Diagnostics shows `LLM helper: context.llm.generate` (or `context.helpers.llm.generate`) | Diagnostics; console line `LLM helper:` |
 | 4 | LLM responds | **Test LLM** shows "OK in N ms". Note N: if it exceeds about 3000, use a 3000–4000 ms response delay when recording. | Diagnostics |
@@ -158,7 +158,7 @@ Record the results, the eEVA project name, the date and the commit hash for the 
 npm test            # or: node --test "tests/*.test.js"
 ```
 
-There are 68 tests across seven files, all with no network access:
+There are 77 tests across seven files, all with no network access (the multi-turn conversation tests were added in v0.5.2-demo):
 - the frozen-rule regression, including the 20 task-card lines, the 44.9/45/45.1 boundary, malformed AUs, and byte-identity of `trigger.js`/`config.json` with the tag;
 - the strategy prompts and validator;
 - the LLM adapter: timeouts, response shapes, errors;
