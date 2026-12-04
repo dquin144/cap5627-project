@@ -9,6 +9,7 @@ shouldTrigger = facialCue (AU4 peak >= 45 on a 0-100 scale)  AND  verbalCue (con
 When it triggers, the agent responds with one of **four check-in strategies** (the experimental conditions), based on the VR-CoDES-P framework: explicit or non-explicit reference to the concern, crossed with providing or reducing space for the student to say more.
 
 - **Final submission:** repository https://github.com/dquin144/cap5627-project, branch **`main`**, Git tag **`final-submission`**. The tag marks the final commit; run `git rev-parse final-submission` to see its hash, or open the tag on GitHub under *Tags*.
+- **eEVA project:** **4.2 – Context-Aware AU-Triggered Empathic Check-In – FINAL – Dec 7, 2026** (eEVA Project Studio, sage.cs.fiu.edu). It already contains this code; to set up a new copy instead, follow [section 3](#3-setting-up-the-project-on-eeva).
 - **Version string:** `v0.5.2-demo` (shown in the panel title). This README describes it.
 - **Platform:** eEVA Project Studio (sage.cs.fiu.edu), browser JavaScript module.
 - **Earlier builds:** the v0.4 frozen baseline (trigger-accuracy trials) is archived. See [Repository and versions](#13-repository-and-versions).
@@ -79,7 +80,7 @@ When it triggers, the agent responds with one of **four check-in strategies** (t
    cd cap5627-project
    git checkout final-submission
    ```
-2. **Create a project.** Sign in to eEVA Project Studio at sage.cs.fiu.edu and create a new project.
+2. **Create a project.** Sign in to eEVA Project Studio at sage.cs.fiu.edu and create a new project. (If you have access to the team's project, **4.2 – Context-Aware AU-Triggered Empathic Check-In – FINAL – Dec 7, 2026**, it already has the code: open it and go to step 5.)
 3. **Upload these nine files into the project's `src/` folder**, all side by side in the same folder:
 
    | File | Role |
