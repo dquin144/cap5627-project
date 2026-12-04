@@ -8,7 +8,8 @@ shouldTrigger = facialCue (AU4 peak >= 45 on a 0-100 scale)  AND  verbalCue (con
 
 When it triggers, the agent responds with one of **four check-in strategies** (the experimental conditions), based on the VR-CoDES-P framework: explicit or non-explicit reference to the concern, crossed with providing or reducing space for the student to say more.
 
-- **Final version:** `v0.5.2-demo`, on the `main` branch. This README describes it.
+- **Final submission:** repository https://github.com/dquin144/cap5627-project, branch **`main`**, Git tag **`final-submission`**. The tag marks the final commit; run `git rev-parse final-submission` to see its hash, or open the tag on GitHub under *Tags*.
+- **Version string:** `v0.5.2-demo` (shown in the panel title). This README describes it.
 - **Platform:** eEVA Project Studio (sage.cs.fiu.edu), browser JavaScript module.
 - **Earlier builds:** the v0.4 frozen baseline (trigger-accuracy trials) is archived. See [Repository and versions](#13-repository-and-versions).
 
@@ -72,11 +73,11 @@ When it triggers, the agent responds with one of **four check-in strategies** (t
 
 ## 3. Setting up the project on eEVA
 
-1. **Get the code.** Clone or download this repository and use the `main` branch:
+1. **Get the code.** Clone or download this repository at tag `final-submission` (the final commit on `main`):
    ```
    git clone https://github.com/dquin144/cap5627-project.git
    cd cap5627-project
-   git checkout main
+   git checkout final-submission
    ```
 2. **Create a project.** Sign in to eEVA Project Studio at sage.cs.fiu.edu and create a new project.
 3. **Upload these nine files into the project's `src/` folder**, all side by side in the same folder:
@@ -178,12 +179,7 @@ The Input menu also has a **SIMULATED DEMO** option for checking the panel witho
 
 ## 7. Reproducing the evaluation interactions step by step
 
-In the evaluation, participants watched one recorded vignette per strategy. Each vignette is a **live interaction with voice**, recorded on eEVA with the default settings:
-- **LIVE** input (webcam + microphone);
-- **LLM classifier**;
-- **LLM generated** wording.
-
-Every vignette follows the same situation:
+In the evaluation, participants watched one recorded vignette per strategy. Each vignette is a **live interaction with voice** on eEVA, and all of them follow the same situation:
 1. The agent asks the opening question.
 2. The student frowns and says they are stressed about their exams (stimulus: **"I'm really stressed about my exams."**).
 3. The agent checks in using the condition's strategy.
@@ -192,31 +188,35 @@ Every vignette follows the same situation:
 
 **Only the strategy differs between conditions.**
 
-### A. As in the evaluation (live, with your face and voice)
+### A. Steps
 
-1. Set the panel. Apart from Answer turns, these are the defaults when the project loads:
+1. Set the panel:
    - Input = **LIVE: camera AU4 + microphone**
-   - Verbal cue detector = **LLM classifier (keyword fallback)**
-   - Check-in wording = **LLM generated (template fallback)**
    - **Conversation** = on
    - **Answer turns** = `1` (the single-exchange conversation used for the vignettes; the multi-turn mode was added afterwards)
    - **Min. response delay** = `0`, **Captions** = off
+   - Verbal cue detector and Check-in wording: see [B](#b-wording-options).
 2. Select **1. Explicit, provides space** and click **Start scenario**.
 3. When the agent has asked "How have things been going lately?", **frown** (lower and draw your brows together) and say: "I'm really stressed about my exams."
-4. The agent speaks an EP check-in. It refers to your exams or stress and invites you to say more.
-5. **Reply out loud**, for example "Yeah, I have three exams next week and I feel really behind." The agent closes. For an elaborating reply like this one, the closing is a short thank-you that does not ask anything.
+4. The agent speaks the check-in for the selected strategy.
+5. **Reply out loud**, for example "Yeah, I have three exams next week and I feel really behind." The agent closes with a short thank-you that does not ask anything.
 6. Repeat steps 2–5 for strategies **2**, **3** and **4**.
 
-Because the wording is generated live, **the exact check-in sentence differs from run to run and from the vignettes**. What must stay the same is the strategy's structure in the table in [section 6](#the-four-check-in-strategies-independent-variable):
+If the report shows `Facial cue: false`, AU4 did not reach 45: frown more clearly and run again. If it shows `Verbal cue used: false`, check the transcript in the report. If speech-to-text misheard you, run again or use **LIVE FACE + TYPED TEXT** with the stimulus typed in the Transcript box.
+
+### B. Wording options
+
+- **LLM classifier + LLM generated** (the defaults). The module uses eEVA's LLM when it is available, and the wording can differ from run to run. When the LLM is unavailable, it falls back automatically to the keyword list and the template lines.
+- **Keywords only + Template line.** The same words on every run: each strategy speaks exactly its template line from [section 6](#the-four-check-in-strategies-independent-variable).
+
+In both cases the check-in follows the strategy's structure:
 - EP and NP end with an invitation (a question);
 - ER and NR move on without a question;
 - EP and ER mention the exams or the stress, NP and NR do not.
 
-The console report shows the exact line and whether it came from the LLM (`Wording source: llm`) or the template fallback.
+The console report shows where each line came from (`Wording source: llm`, `template` or `template_fallback`).
 
-If the report shows `Facial cue: false`, AU4 did not reach 45: frown more clearly and run again. If it shows `Verbal cue used: false`, check the transcript in the report. If speech-to-text misheard you, run again or use **LIVE FACE + TYPED TEXT** with the stimulus typed in the Transcript box.
-
-### B. Freezing a generated line (optional)
+### C. Freezing a generated line (optional)
 
 To make the agent repeat one LLM-generated line, approve it:
 1. After a run with **LLM generated** wording, click **Approve last line**.
@@ -309,7 +309,7 @@ They check the logic, not the real camera, speech recognition or LLM quality, wh
 
 | Branch / tag | What it is |
 |---|---|
-| `main` | **Final system** (`v0.5.2-demo`): four strategies, LLM classifier and wording, conversation with multi-turn mode |
+| `main`, tag `final-submission` | **Final system** (`v0.5.2-demo`): four strategies, LLM classifier and wording, conversation with multi-turn mode |
 | `feature/user-eval-llm-v0.5`, `feature/user-eval-hide-ui-logs` | Earlier v0.5 / v0.5.1 steps, kept for history |
 | `baseline-v0.4`, `baseline-v0.4-with-outputs` | The **v0.4 frozen baseline** used for the trigger-accuracy trials (keyword verbal cue only, no conversation) |
 | `archive/main-before-demo` | `main` as it was before the final system was merged (the v0.4 baseline merge) |
