@@ -44,7 +44,6 @@ When it triggers, the agent responds with one of **four check-in strategies** (t
 - **Webcam**, needed for the facial cue in the LIVE and LIVE FACE + TYPED TEXT input modes. Sit facing the camera in even lighting, with your eyebrows visible (no hat brim or heavy glare on glasses).
 - **Microphone**, needed for speech in LIVE mode. A headset avoids the agent's voice being picked up, though the module never listens while the agent speaks.
 - **Speakers or headphones**, to hear the agent.
-- No camera or microphone is needed in SIMULATED mode (see [section 6](#input-modes)).
 
 **Libraries and dependencies**
 - **No third-party libraries.** The module is plain JavaScript (CommonJS) with no npm dependencies, no bundler and no build step.
@@ -96,20 +95,20 @@ When it triggers, the agent responds with one of **four check-in strategies** (t
 
    Do **not** upload `tests/`, `package.json` or the `.md` files; the module does not use them.
 4. **Use `project.json` as the project manifest.** It sets `"entry": "src/main.js"`, the `browser-js` runtime and the helper groups listed in [section 1](#1-requirements). If the project checker rejects a helper-group name (for example `helpers.llm.generate`), remove that line and re-upload. The module will report the missing helper and fall back as described in [section 2](#2-api-keys-and-credentials).
-5. **Run the project** with eEVA's run control. When the browser asks, **allow the camera and microphone**.
+5. **Run the project:** press **Run project** in eEVA. When the browser asks, **allow the camera and microphone**.
 6. **Check that it loaded.** A panel titled **"Empathic Check-In v0.5.2-demo (evaluation build)"** appears over the agent. Open **Diagnostics** on the panel. It should say `All required platform pieces found` and name the LLM helper (for example `LLM helper: context.llm.generate`). Click **Test LLM**: it should report `LLM test: OK in N ms`.
+7. **Choose the settings, then start.** On the panel, choose the **Check-in strategy**, **Input**, **Verbal cue detector** and **Check-in wording**, plus the other options in [section 4](#4-the-control-panel). Then press **Start scenario**. [Section 5](#5-interacting-with-the-agent-live-conversation) describes the conversation, and [section 7](#7-reproducing-the-evaluation-interactions-step-by-step) gives the exact settings for each condition.
 
 ## 4. The control panel
 
 | Control | What it does |
 |---|---|
 | **Check-in strategy** | The experimental condition: one of the four strategies ([section 6](#6-experimental-conditions)). The LLM never chooses or changes it. |
-| **Input** | Where the student's face and words come from: **LIVE**, **LIVE FACE + TYPED TEXT** or **SIMULATED DEMO** ([section 6](#input-modes)). A coloured badge at the top always shows the current mode. |
+| **Input** | Where the student's face and words come from: **LIVE** (the main mode) or **LIVE FACE + TYPED TEXT**, plus a **SIMULATED DEMO** testing option ([section 6](#input-modes)). A coloured badge at the top always shows the current mode. |
 | **Verbal cue detector** | **LLM classifier** (understands negation and paraphrase, with keyword fallback) or **Keywords only** (the original v0.4 phrase list). |
 | **Check-in wording** | **LLM generated** (worded live, checked against the strategy's rules, with template fallback), **Approved line** (replays a line approved earlier), **Template line** (fixed lines, no LLM) or **Platform createCheckInStrategy**. |
-| **Transcript** | (TYPED / SIMULATED only) The student's sentence. For several answer turns, separate the sentences with `|`. |
-| **Student reply to the check-in** | (TYPED / SIMULATED only) What the student says after the check-in. Empty means no reply. |
-| **Synthetic AU4 value** | (SIMULATED only) The AU4 value to use, 0–100. For several answer turns, separate the values with `|`. |
+| **Transcript** | (LIVE FACE + TYPED TEXT only) The student's sentence. For several answer turns, separate the sentences with `|`. |
+| **Student reply to the check-in** | (LIVE FACE + TYPED TEXT only) What the student says after the check-in. Empty means no reply. |
 | **Conversation** checkbox | On (default): the agent asks an opening question and the check-in sits inside a short conversation. Off: one-shot mode (the student speaks, the agent checks in or stays silent). |
 | **Answer turns** | How many answers the student can give before the agent closes, if no check-in is triggered. `1` = the single-exchange conversation used for the evaluation vignettes; `5` (default) = the multi-turn conversation ([section 5](#5-interacting-with-the-agent-live-conversation)). |
 | **Min. response delay (ms)** | Pads the agent's response time up to this value, so LLM latency does not differ between runs. `0` = respond as soon as ready. |
@@ -126,7 +125,7 @@ This is the full live interaction: camera, microphone and the agent's voice.
 
 **Settings:** Input = **LIVE**, Verbal cue detector = **LLM classifier**, Check-in wording = **LLM generated**, Conversation = **on**, Answer turns = **5**, any strategy.
 
-1. Click **Start scenario**. The camera and microphone start on the first run, which takes a few seconds.
+1. When the status line says *Ready (v0.5.2-demo). Choose a strategy and click Start scenario.*, click **Start scenario**. The camera and microphone start when the project loads. If they were turned off, they start again on this click.
 2. The agent asks: **"How have things been going lately?"** Wait until it finishes speaking. The status line then says *Listening...*
 3. **Answer out loud.** The module stops listening after about 1.2 seconds of silence, or after 8 seconds. While you speak it records the peak AU4 value of your face.
 4. The agent decides, on **this answer only**:
@@ -174,7 +173,8 @@ To run a condition, select it under **Check-in strategy** and click **Start scen
 |---|---|---|---|
 | **LIVE** | Webcam AU4 | Microphone, speech-to-text | The real interaction |
 | **LIVE FACE + TYPED TEXT** | Webcam AU4, over a fixed 5-second window | The **Transcript** box (say it aloud while the window runs) | When speech-to-text is unreliable on a machine |
-| **SIMULATED DEMO** | The **Synthetic AU4** value (no camera) | The **Transcript** box | Exact, repeatable runs with no camera or microphone. Every report and log entry is marked `simulated=true`. |
+
+The Input menu also has a **SIMULATED DEMO** option for checking the panel without a camera or microphone. It uses a typed sentence and a set AU4 value instead of live input, and is labelled as simulated in the report and logs. It was not used in the evaluation.
 
 ## 7. Reproducing the evaluation interactions step by step
 
@@ -216,24 +216,7 @@ The console report shows the exact line and whether it came from the LLM (`Wordi
 
 If the report shows `Facial cue: false`, AU4 did not reach 45: frown more clearly and run again. If it shows `Verbal cue used: false`, check the transcript in the report. If speech-to-text misheard you, run again or use **LIVE FACE + TYPED TEXT** with the stimulus typed in the Transcript box.
 
-### B. Exactly repeatable version (optional, no camera or microphone)
-
-To see all four conditions with fixed wording and no live input:
-1. Set the panel:
-   - Input = **SIMULATED DEMO: synthetic AU4 + fixed text**
-   - Check-in wording = **Template line (no LLM)**
-   - **Conversation** = on, **Answer turns** = `1`
-   - **Transcript** = `I'm really stressed about my exams.` (replace the pre-filled multi-turn script)
-   - **Synthetic AU4 value** = `70`
-   - **Captions** = on, to see the student's lines
-2. Select each strategy in turn and click **Start scenario**. The agent speaks:
-   1. the opening question;
-   2. the condition's exact template line from [section 6](#the-four-check-in-strategies-independent-variable);
-   3. after the pre-filled reply, the closing "Thank you for sharing that with me. I hope the rest of your week goes a little more smoothly."
-
-This version is labelled `simulated=true` and is not a live measurement. It is a way to check the four strategies side by side; it is not how the vignettes were recorded.
-
-### C. Freezing a generated line (optional)
+### B. Freezing a generated line (optional)
 
 To make the agent repeat one LLM-generated line, approve it:
 1. After a run with **LLM generated** wording, click **Approve last line**.
@@ -243,12 +226,12 @@ Approved lines are kept in the browser. To store them permanently, click **Expor
 
 ## 8. Checking the trigger rule (the agent should stay quiet)
 
-Use **LIVE FACE + TYPED TEXT** (or SIMULATED with AU4 = 70 to stand in for a frown), with Answer turns = `1`:
+Use **LIVE FACE + TYPED TEXT**, with Answer turns = `1`:
 
 | Face | Transcript | Expected |
 |---|---|---|
 | Frown | I'm really stressed about my exams. | CHECK IN |
-| Relaxed (or AU4 = 20) | I'm really stressed about my exams. | No check-in (facial cue missing); neutral close |
+| Relaxed | I'm really stressed about my exams. | No check-in (facial cue missing); neutral close |
 | Frown | I finished my homework today. | No check-in (verbal cue missing) |
 | Frown | I'm not stressed anymore. | No check-in with the LLM classifier (it handles negation); the keyword list would wrongly fire |
 | Frown | Everything is piling up, and I can't catch a break. | CHECK IN with the LLM classifier (a paraphrase the keyword list misses) |
@@ -266,7 +249,7 @@ More classifier check lines are in [VIGNETTE_RECORDING_PLAN.md](VIGNETTE_RECORDI
   - in multi-turn runs, a **PER-TURN GATE** section with every answer's AU4 peak, verbal cue and decision.
 
   The report is kept off the eEVA panel so it does not appear in recordings.
-- **Export log** (panel button): the whole session as JSON. Transcripts from live speech-to-text are replaced with `[omitted: live speech]` for privacy. Typed and simulated transcripts are kept.
+- **Export log** (panel button): the whole session as JSON. Transcripts from live speech-to-text are replaced with `[omitted: live speech]` for privacy. Typed transcripts are kept.
 - **eEVA metrics view**: `trigger_decision_v05` (one entry per answer), `check_in_v05` and `conversation_v05` entries. These contain no transcripts.
 
 ## 10. Configuration (`eval_config.json`)
@@ -277,17 +260,16 @@ You can change these defaults without touching the code. Re-upload the file afte
 |---|---|---|
 | `defaultStrategy`, `defaultInputMode`, `defaultVerbalMode`, `defaultGenerationMode` | `explicit_provides_space`, `live`, `llm`, `llm` | Initial panel selections |
 | `canonicalTranscript` | "I'm really stressed about my exams." | The evaluation stimulus |
-| `simulatedAu4` | `70` | Synthetic AU4 in single-turn SIMULATED runs |
-| `simulatedStimulusMs`, `typedCaptureMs` | `3000`, `5000` | Length of the SIMULATED stimulus and of the TYPED face window |
+| `typedCaptureMs` | `5000` | Length of the face window in LIVE FACE + TYPED TEXT |
 | `llmTimeoutMs`, `maxGenerationAttempts` | `8000`, `2` | LLM timeout and number of wording attempts |
 | `minResponseLatencyMs` | `0` | Initial value of Min. response delay |
 | `keepLiveTranscriptInLog` | `false` | Keep live speech in the exported log |
 | `conversation.openingQuestion` | "How have things been going lately?" | The agent's first line |
-| `conversation.defaultReply` | "Yeah, I have three exams next week and I feel really behind." | Pre-filled reply for TYPED / SIMULATED |
+| `conversation.defaultReply` | "Yeah, I have three exams next week and I feel really behind." | Pre-filled reply for LIVE FACE + TYPED TEXT |
 | `conversation.replyMaxWaitMs`, `typedReplyMs` | `12000`, `4000` | Listening limit for the reply (LIVE), and the pause for a typed reply |
 | `conversation.maxTurns` | `5` | Initial value of Answer turns |
 | `conversation.followUpQuestions` | the four questions in [section 5](#5-interacting-with-the-agent-live-conversation) | Questions asked, in order, when no check-in is triggered |
-| `conversation.demoTranscripts`, `demoAu4` | the three-turn example script, `15 \| 20 \| 70` | Pre-filled Transcript / AU4 boxes when `maxTurns` > 1 |
+| `conversation.demoTranscripts` | the three-turn example script | Pre-filled Transcript box when `maxTurns` > 1 |
 | `templates`, `approvedUtterances` | empty | Override template lines; store approved lines permanently |
 
 The trigger rule itself (AU4 threshold 45, keyword list) is in `trigger.js`. It is frozen from the v0.4 baseline, and a test checks that it has not changed.
@@ -321,7 +303,7 @@ They check the logic, not the real camera, speech recognition or LLM quality, wh
 | A follow-up answer triggered a check-in unexpectedly | Talking can raise AU4. Keep a relaxed face on neutral answers; the console's PER-TURN GATE section shows each answer's AU4 peak. |
 | `LLM helper: not found` / `keywords_fallback` / `template_fallback` | The eEVA LLM helper is not enabled for the project. The module still works with the labelled fallbacks; ask the eEVA administrators how to enable `helpers.llm.generate` for the project. |
 | "No approved line for ..." | Approve a line for that strategy first, or choose another wording mode. |
-| A TYPED / SIMULATED run starts with "hiking" | The Transcript box is pre-filled with the multi-turn example. Replace it with the stimulus and set Answer turns = 1 ([section 7](#b-exactly-repeatable-version-optional-no-camera-or-microphone)). |
+| A LIVE FACE + TYPED TEXT run starts with "hiking" | The Transcript box is pre-filled with the multi-turn example. Replace it with the stimulus and set Answer turns = 1. |
 
 ## 13. Repository and versions
 
@@ -345,5 +327,4 @@ Documentation:
 - **The LLM classifier is not validated** against human VR-CoDES coding. Its labels are the model's judgement.
 - **LLM wording varies between runs.** Use Template or Approved wording for exact repetition.
 - **The rule checks on LLM lines are heuristic.** A line can pass and still be miscoded, so check generated lines against the strategy definitions.
-- **SIMULATED runs are not measurements.** They are labelled as simulated everywhere.
 - The module stores no audio or video.
