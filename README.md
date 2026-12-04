@@ -9,7 +9,7 @@ shouldTrigger = facialCue (AU4 peak >= 45 on a 0-100 scale)  AND  verbalCue (con
 When it triggers, the agent responds with one of **four check-in strategies** (the experimental conditions), based on the VR-CoDES-P framework: explicit or non-explicit reference to the concern, crossed with providing or reducing space for the student to say more.
 
 - **Final submission:** repository https://github.com/dquin144/cap5627-project, branch **`main`**, Git tag **`final-submission`**. The tag marks the final commit; run `git rev-parse final-submission` to see its hash, or open the tag on GitHub under *Tags*.
-- **eEVA project:** **4.2 – Context-Aware AU-Triggered Empathic Check-In – FINAL – Dec 7, 2026** (eEVA Project Studio, sage.cs.fiu.edu). It already contains this code; to set up a new copy instead, follow [section 3](#3-setting-up-the-project-on-eeva).
+- **eEVA project:** **4.2 – Context-Aware AU-Triggered Empathic Check-In – FINAL – Dec 7, 2026** (eEVA Project Studio, sage.cs.fiu.edu). The eEVA project title starts with 4.2; this is Team 3.2's project. It already contains this code; to set up a new copy instead, follow [section 3](#3-setting-up-the-project-on-eeva).
 - **Version string:** `v0.5.2-demo` (shown in the panel title). This README describes it.
 - **Platform:** eEVA Project Studio (sage.cs.fiu.edu), browser JavaScript module.
 - **Earlier builds:** the v0.4 frozen baseline (trigger-accuracy trials) is archived. See [Repository and versions](#13-repository-and-versions).
